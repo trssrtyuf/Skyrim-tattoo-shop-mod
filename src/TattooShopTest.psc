@@ -1,6 +1,6 @@
 Scriptname TattooShopTest Hidden
-; F10 opens the shop. Left/Right = designs, Up/Down = view, Enter = buy, Backspace = leave
-; Tune a view: WASD = move camera, IJKL = tilt, Z/C = circle, Q/E = zoom, R = save
+; F10 opens the shop. Left/Right = designs, Enter = buy, Backspace = leave
+; Camera tweaks: WASD = move, IJKL = tilt, Z/C = circle, Q/E = zoom, X = reset, R = save
 
 Function Open(string area) global
     Actor player = Game.GetPlayer()
@@ -27,16 +27,7 @@ Function Open(string area) global
         return
     endif
 
-    ; Undress the part being tattooed
-    int mask = 0x00000004
-    if area == "Hands"
-        mask = 0x00000008
-    elseif area == "Feet"
-        mask = 0x00000080
-    elseif area == "Face"
-        mask = 0x00000001
-    endif
-    Armor worn = player.GetWornForm(mask) as Armor
+    Armor worn = player.GetWornForm(0x00000004) as Armor
     if worn
         player.UnequipItem(worn, false, true)
     endif
@@ -46,12 +37,14 @@ Function Open(string area) global
     ; movement, fighting, camSwitch, looking, sneaking, menu, activate, journal
     Game.DisablePlayerControls(true, true, true, true, true, true, true, false)
 
-    ; Camera views and tattoo locations are read fresh each time, so edits need no recompile
+    ; Where each tattoo is (made by the tagger) and the player's own camera tweaks
     string folder = "Data/SKSE/Plugins/TattooShop/"
-    int views = JValue.retain(JValue.readFromFile(folder + "cameras.json"))
     int places = JValue.retain(JValue.readFromFile(folder + "locations.json"))
-    string[] names = ViewNames()
-    int view = 0
+    int tweaks = JValue.readFromFile(folder + "tweaks.json")
+    if !tweaks
+        tweaks = JMap.object()
+    endif
+    JValue.retain(tweaks)
     if !TattooShopCam.Begin()
         Debug.MessageBox("TattooShopCam.dll is not loaded, so the camera will not move.")
     endif
@@ -59,6 +52,8 @@ Function Open(string area) global
 
     int index = 0
     int slot = -1
+    int entry = 0
+    int tweak = 0
     bool browsing = true
     bool bought = false
     bool redraw = true
@@ -78,19 +73,25 @@ Function Open(string area) global
             string label = (index + 1) + "/" + total + ": " + JMap.getStr(pick, "name")
             if added
                 slot = JMap.getInt(added, "slot")
-            else
-                Debug.Notification(label + " can't be applied (no free slot?)")
             endif
-            view = names.Find(JMap.getStr(places, JMap.getStr(pick, "texture"), "full"))
-            if view < 0
-                view = 0
+
+            string texture = JMap.getStr(pick, "texture")
+            entry = JMap.getObj(places, texture)
+            tweak = JMap.getObj(tweaks, texture)
+            if !tweak
+                tweak = JMap.object()
+                JMap.setObj(tweaks, texture, tweak)
             endif
-            ShowView(views, names[view])
+            Aim(entry, tweak)
             JValue.release(pick)
             SlaveTats.synchronize_tattoos(player, true)
-            if added
-                ; Shown last, so the message follows the preview it describes
-                Debug.Notification(label + " [" + names[view] + "] - " + price + " gold")
+
+            if !added
+                Debug.Notification(label + " can't be applied (no free slot?)")
+            elseif !entry
+                Debug.Notification(label + " - " + price + " gold (location unknown)")
+            else
+                Debug.Notification(label + " - " + price + " gold")
             endif
             redraw = false
         endif
@@ -102,39 +103,36 @@ Function Open(string area) global
         elseif pressed == 203      ; Left
             index = (index + total - 1) % total
             redraw = true
-        elseif pressed == 200      ; Up
-            view = (view + 1) % names.Length
-            ShowView(views, names[view])
-        elseif pressed == 208      ; Down
-            view = (view + names.Length - 1) % names.Length
-            ShowView(views, names[view])
         elseif pressed == 17       ; W
-            Nudge(views, names[view], "y", 4.0)
+            Nudge(entry, tweak, "y", 3.0)
         elseif pressed == 31       ; S
-            Nudge(views, names[view], "y", -4.0)
+            Nudge(entry, tweak, "y", -3.0)
         elseif pressed == 30       ; A
-            Nudge(views, names[view], "x", -4.0)
+            Nudge(entry, tweak, "x", -3.0)
         elseif pressed == 32       ; D
-            Nudge(views, names[view], "x", 4.0)
+            Nudge(entry, tweak, "x", 3.0)
         elseif pressed == 23       ; I
-            Nudge(views, names[view], "tilt", 3.0)
+            Nudge(entry, tweak, "tilt", 3.0)
         elseif pressed == 37       ; K
-            Nudge(views, names[view], "tilt", -3.0)
+            Nudge(entry, tweak, "tilt", -3.0)
         elseif pressed == 36       ; J
-            Nudge(views, names[view], "pan", -3.0)
+            Nudge(entry, tweak, "pan", -3.0)
         elseif pressed == 38       ; L
-            Nudge(views, names[view], "pan", 3.0)
+            Nudge(entry, tweak, "pan", 3.0)
         elseif pressed == 44       ; Z
-            Nudge(views, names[view], "orbit", -10.0)
+            Nudge(entry, tweak, "orbit", -15.0)
         elseif pressed == 46       ; C
-            Nudge(views, names[view], "orbit", 10.0)
+            Nudge(entry, tweak, "orbit", 15.0)
         elseif pressed == 16       ; Q
-            Nudge(views, names[view], "dist", -6.0)
+            Nudge(entry, tweak, "zoom", -0.1)
         elseif pressed == 18       ; E
-            Nudge(views, names[view], "dist", 6.0)
+            Nudge(entry, tweak, "zoom", 0.1)
+        elseif pressed == 45       ; X
+            JValue.clear(tweak)
+            Aim(entry, tweak)
         elseif pressed == 19       ; R
-            JValue.writeToFile(views, folder + "cameras.json")
-            Debug.Notification("Camera views saved")
+            JValue.writeToFile(tweaks, folder + "tweaks.json")
+            Debug.Notification("Camera tweaks saved")
         elseif pressed == 14       ; Backspace
             browsing = false
         elseif pressed == 28 && slot >= 0   ; Enter
@@ -155,76 +153,68 @@ Function Open(string area) global
     endif
 
     TattooShopCam.End()
-    JValue.release(views)
-    JValue.release(places)
-
     if worn
         player.EquipItem(worn, false, true)
     endif
     Game.EnablePlayerControls()
     JValue.release(query)
     JValue.release(found)
+    JValue.release(places)
+    JValue.release(tweaks)
 
     if bought
         Debug.Notification("Enjoy your new ink.")
     endif
 EndFunction
 
-string[] Function ViewNames() global
-    string[] n = new string[13]
-    n[0] = "full"
-    n[1] = "back"
-    n[2] = "ass"
-    n[3] = "neck"
-    n[4] = "tits"
-    n[5] = "belly"
-    n[6] = "womb"
-    n[7] = "arms_left"
-    n[8] = "arms_right"
-    n[9] = "thighs_left"
-    n[10] = "thighs_right"
-    n[11] = "calves_left"
-    n[12] = "calves_right"
-    return n
+Function Aim(int entry, int tweak) global
+    string bone = ""
+    float[] at = new float[7]
+    if entry
+        bone = JMap.getStr(entry, "bone")
+        int values = JMap.getObj(entry, "at")
+        int i = 0
+        while i < 7
+            at[i] = JArray.getFlt(values, i)
+            i += 1
+        endwhile
+    endif
+    float[] adjust = new float[6]
+    adjust[0] = JMap.getFlt(tweak, "orbit")
+    adjust[1] = JMap.getFlt(tweak, "zoom")
+    adjust[2] = JMap.getFlt(tweak, "x")
+    adjust[3] = JMap.getFlt(tweak, "y")
+    adjust[4] = JMap.getFlt(tweak, "pan")
+    adjust[5] = JMap.getFlt(tweak, "tilt")
+    TattooShopCam.Show(bone, at, adjust)
 EndFunction
 
-Function ShowView(int views, string viewName) global
-    int v = JMap.getObj(views, viewName)
-    if v
-        TattooShopCam.Show(viewName, JMap.getFlt(v, "orbit"), JMap.getFlt(v, "dist"), JMap.getFlt(v, "x"), JMap.getFlt(v, "y"), JMap.getFlt(v, "pan"), JMap.getFlt(v, "tilt"))
-    endif
-EndFunction
-
-Function Nudge(int views, string viewName, string setting, float amount) global
-    int v = JMap.getObj(views, viewName)
-    if v
-        JMap.setFlt(v, setting, JMap.getFlt(v, setting) + amount)
-        ShowView(views, viewName)
-    endif
+Function Nudge(int entry, int tweak, string setting, float amount) global
+    JMap.setFlt(tweak, setting, JMap.getFlt(tweak, setting) + amount)
+    Aim(entry, tweak)
 EndFunction
 
 ; Waits for keys to be released, then for one of ours to be pressed
 int Function NextKey() global
-    int[] codes = new int[19]
+    int[] codes = new int[18]
     codes[0] = 203
     codes[1] = 205
     codes[2] = 28
     codes[3] = 14
-    codes[4] = 200
-    codes[5] = 208
-    codes[6] = 19
-    codes[7] = 17
-    codes[8] = 31
-    codes[9] = 30
-    codes[10] = 32
-    codes[11] = 23
-    codes[12] = 37
-    codes[13] = 36
-    codes[14] = 38
-    codes[15] = 44
-    codes[16] = 46
-    codes[17] = 16
-    codes[18] = 18
+    codes[4] = 19
+    codes[5] = 17
+    codes[6] = 31
+    codes[7] = 30
+    codes[8] = 32
+    codes[9] = 23
+    codes[10] = 37
+    codes[11] = 36
+    codes[12] = 38
+    codes[13] = 44
+    codes[14] = 46
+    codes[15] = 16
+    codes[16] = 18
+    codes[17] = 45
     bool held = true
     while held
         held = false

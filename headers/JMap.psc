@@ -8,3 +8,4 @@ int Function count(int object) global native
 int Function getObj(int object, string key, int default=0) global native
 float Function getFlt(int object, string key, float default=0.0) global native
 Function setFlt(int object, string key, float value) global native
+Function setObj(int object, string key, int value) global native
