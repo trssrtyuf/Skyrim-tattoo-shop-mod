@@ -1,0 +1,56 @@
+name: Build mod
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  scripts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the Papyrus compiler
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o v.zip https://github.com/vlang/v/releases/download/0.5.1/v_linux.zip
+          unzip -q v.zip
+          git init -q pc && cd pc
+          git fetch -q --depth 1 https://github.com/russo-2025/papyrus-compiler b9dc9951f4264084c8ded6721b20f0d81c021d58
+          git checkout -q FETCH_HEAD
+          ../v/v -gc none -o papyrus-compiler compiler.v
+      - name: Compile scripts
+        run: |
+          mkdir -p out
+          "$RUNNER_TEMP/pc/papyrus-compiler" compile -nocache -h headers -i src -o out
+          ls out/*.pex
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scripts
+          path: out/*.pex
+  mod:
+    needs: scripts
+    runs-on: windows-2022
+    env:
+      CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+      VCPKG_KEEP_ENV_VARS: CMAKE_POLICY_VERSION_MINIMUM
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: scripts
+          path: mod/Scripts
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Build the camera plugin
+        shell: pwsh
+        run: |
+          git clone -q https://github.com/microsoft/vcpkg "$env:RUNNER_TEMP\vcpkg"
+          git -C "$env:RUNNER_TEMP\vcpkg" checkout -q a34c873a9717a888f58dc05268dea15592c2f0ff
+          & "$env:RUNNER_TEMP\vcpkg\bootstrap-vcpkg.bat" -disableMetrics
+          cmake -S plugin -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_TOOLCHAIN_FILE=$env:RUNNER_TEMP\vcpkg\scripts\buildsystems\vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+          if ($LASTEXITCODE) { exit 1 }
+          cmake --build build
+          if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory -Force mod\SKSE\Plugins | Out-Null
+          Copy-Item build\TattooShopCam.dll mod\SKSE\Plugins\
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TattooShop-mod
+          path: mod/
