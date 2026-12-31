@@ -42,7 +42,6 @@ jobs:
         shell: pwsh
         run: |
           git clone -q https://github.com/microsoft/vcpkg "$env:RUNNER_TEMP\vcpkg"
-          git -C "$env:RUNNER_TEMP\vcpkg" checkout -q a34c873a9717a888f58dc05268dea15592c2f0ff
           & "$env:RUNNER_TEMP\vcpkg\bootstrap-vcpkg.bat" -disableMetrics
           cmake -S plugin -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_TOOLCHAIN_FILE=$env:RUNNER_TEMP\vcpkg\scripts\buildsystems\vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
           if ($LASTEXITCODE) { exit 1 }
