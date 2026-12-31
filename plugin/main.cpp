@@ -89,8 +89,8 @@ namespace
 
 			auto state = static_cast<RE::FreeCameraState*>(camera->currentState.get());
 			state->translation = position;
-			state->rotation.x = -tilt * kPi / 180.0f;  // positive pitch looks down
-			state->rotation.y = yaw + pan * kPi / 180.0f;
+			state->rotationInput.x = -tilt * kPi / 180.0f;  // positive pitch looks down
+			state->rotationInput.y = yaw + pan * kPi / 180.0f;
 		});
 	}
 
