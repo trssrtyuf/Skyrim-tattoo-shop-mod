@@ -2,7 +2,8 @@ Scriptname TattooShopTest Hidden
 ; F10 opens the shop. Left/Right = designs, Enter = buy, Backspace = leave
 ; Camera tweaks: WASD = move, IJKL = tilt, Z/C = circle, Q/E = zoom, X = reset, R = save
 
-Function Open(string area) global
+; Returns true if a tattoo was bought
+bool Function Open(string area) global
     Actor player = Game.GetPlayer()
     int price = 100
 
@@ -24,7 +25,7 @@ Function Open(string area) global
         Debug.MessageBox("No tattoos found for " + area + ". JContainers API: " + JContainers.APIVersion() + ", pack files seen: " + JMap.count(files))
         JValue.release(query)
         JValue.release(found)
-        return
+        return false
     endif
 
     Armor worn = player.GetWornForm(0x00000004) as Armor
@@ -142,7 +143,7 @@ Function Open(string area) global
                 bought = true
                 browsing = false
             else
-                Debug.Notification("You can't afford that.")
+                Debug.Notification("Livia: I don't work for exposure. Yours or mine.")
             endif
         endif
     endwhile
@@ -162,9 +163,7 @@ Function Open(string area) global
     JValue.release(places)
     JValue.release(tweaks)
 
-    if bought
-        Debug.Notification("Enjoy your new ink.")
-    endif
+    return bought
 EndFunction
 
 Function Aim(int entry, int tweak) global
