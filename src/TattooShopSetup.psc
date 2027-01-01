@@ -33,4 +33,5 @@ Function PlaceArtist()
     endif
     artist.MoveTo(player, 90.0 * Math.Sin(facing), 90.0 * Math.Cos(facing), 0.0)
     artist.SetAngle(0.0, 0.0, facing + 180.0)
+    artist.BlockActivation(false)    ; older versions blocked talking
 EndFunction
